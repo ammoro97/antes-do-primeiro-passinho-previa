@@ -1,219 +1,116 @@
 'use strict';
-// A prévia não efetua compras. Para ativar a venda, informe aqui o endereço HTTPS do checkout.
-const checkoutUrl = '';
-const el = (q, root = document) => root.querySelector(q);
-const all = (q, root = document) => Array.from(root.querySelectorAll(q));
-const offer = el('#oferta');
-// Preserve o resumo e o botão na mesma tela, inclusive em celulares baixos.
-function placeOffer() {
-  const end=el('.assurance').getBoundingClientRect().bottom - offer.getBoundingClientRect().top;
-  const space=Math.min(window.innerHeight,document.documentElement.clientHeight);
-  const priceTop=el('.price').getBoundingClientRect().top-offer.getBoundingClientRect().top;
-  const advance=Math.max(0,Math.min(priceTop-12,end+44-space));
-  offer.style.scrollMarginTop=-advance+'px';
+const q=(s,e=document)=>e.querySelector(s),all=(s,e=document)=>Array.from(e.querySelectorAll(s))
+const titles={"m1":"Capa do manual","m4":"Como o cérebro e o corpo aprendem juntos","m7":"Como saber o que ele está sentindo?","m8":"Quatro perguntas para o dia a dia","m11":"Como ele reconhece que você chegou?","m13":"Ele só se acalma no colo. Estou acostumando mal?","m14":"O colo do pai","m19":"Ele foi até a metade do giro. O que já mudou?","m23":"É esforço ou ele já precisa de ajuda?","m26":"Quando a brincadeira passou do ponto","m31":"Quando uma mão sai do chão","m33":"Por que ele quer que eu pegue outra vez?","m41":"Se sumiu de vista, continua ali?","m43":"Esse “ma-ma” já é uma palavra?","m44":"Ele sorria para todo mundo. Por que se esconde agora?","m45":"Quando eu saio, ele chora. Como me despedir?","m53":"Ele olha para mim antes de tentar. O que procura?","m54":"Eu disse que não podia. Por que ele tenta de novo?","m62":"Ele quer ir longe e pede colo logo depois","m64":"O corpo vai na frente. A palavra vem depois","c1":"Capa do caderno","c17":"Primeiro mês","c24":"Oitavo mês","c26":"Décimo mês","c28":"Décimo segundo mês","c29":"Comparar dois momentos","c30":"Como ele pede ajuda","c31":"Consulta","extra1":"Guia de Compra Inteligente","extra2":"Casa Pequena, Espaço Bem Aproveitado","extra3":"Estação de Chegada","extra4":"Bolsa de Saída Inteligente","m9":"Cheguei ao mundo","m29":"Sentando e usando as mãos","m39":"Engatinhando e me comunicando","m49":"Ficando em pé","m59":"Meus primeiros passos"};
+const lists={"m":["m1","m4","m7","m8","m9","m11","m13","m14","m19","m23","m26","m29","m31","m33","m39","m41","m43","m44","m45","m49","m53","m54","m59","m62","m64"],"c":["c1","c17","c24","c26","c28","c29","c30","c31"],"e":["extra1","extra2","extra3","extra4"]};
+const reader=q('#reader'),paper=q('.paper'),pic=q('#page-image'),zoomBtn=q('#zoom');
+let list=[],page=0,opener,zoomed=false,swiped=false;
+function zoom(active,ev){
+ const rect=pic.getBoundingClientRect();
+ const midX=ev?(ev.clientX-rect.left)/rect.width:.5,midY=ev?(ev.clientY-rect.top)/rect.height:0;
+ zoomed=active;paper.classList.toggle('zoomed',active);
+ zoomBtn.setAttribute('aria-pressed',active);zoomBtn.setAttribute('aria-label',active?'Reduzir página':'Ampliar página');
+ paper.scrollTop=active?midY*pic.offsetHeight-paper.clientHeight/2:0;
+ paper.scrollLeft=active?midX*pic.offsetWidth-paper.clientWidth/2:0;
 }
-new ResizeObserver(placeOffer).observe(offer);
-window.addEventListener('resize',placeOffer);
-document.fonts.ready.then(placeOffer);
-all('a[href="#oferta"]').forEach(a=>a.addEventListener('click',placeOffer));
-
-// As conquistas podem ser exploradas em qualquer ordem.
-const choices = el('.choices'), tabs=all('[role=tab]', choices), phases=all('.phase');
-const explore=el('#explore'), examples=all('.experiment',explore);
-const samples=all('.leaf-assets img');
-const sheets=all('.sheets img');
-const notes=[
-  el('#peek-example').textContent,
-  'Sentado no seu colo, ele tem as mãos livres. O que passa a ficar ao alcance dele no sofá?',
-  'De pé, você vê o sofá. Do chão, ele vê a peça que rolou para baixo. Compare a sala de três alturas.',
-  'O sofá virou apoio para ficar de pé. Repare onde ele põe as mãos quando ensaia um passo de lado.',
-  'O corredor parece livre. E quando a porta se abre? Compare a mesma passagem em dois momentos do dia.'
-];
-function updateSample(i){
-  [4,0,1].forEach((offset,k)=>{
-    const source=samples[(i+offset)%5];
-    const img=sheets[k];
-    if(img.src!==source.src)img.src=source.src;
-    img.height=Number(source.getAttribute('height'));
-  });
-  el('#peek-example').textContent=notes[i];
-  el('.fan').setAttribute('aria-label','Folhear 7 páginas, começando por '+tabs[i].textContent.trim());
+function sourceOf(key){return ''+key+'.webp'}
+function read(n){
+ page=(n+list.length)%list.length;
+ const key=list[page],kind=key[0],num=key.match(/\d+/)[0];
+ zoom(false);
+ const part=kind==='e'?'Bônus '+num:(kind==='c'?'Caderno':'Manual')+' · pág. '+num;
+ q('#page-name').textContent=part;
+ q('#count').textContent='Amostra '+(page+1)+' de '+list.length;
+ pic.alt=titles[key]+' — '+part;pic.src=sourceOf(key);
 }
-let selected = 0;
-function choose(index,focus=false,writeURL=true){
-  selected=(index+tabs.length)%tabs.length;
-  tabs.forEach((tab,i)=>{
-    tab.setAttribute('aria-selected',String(selected===i));
-    tab.tabIndex=selected===i?0:-1;
-    phases[i].hidden=i!==selected;
-  });
-  updateSample(selected);
-  if(focus)tabs[selected].focus({preventScroll:true});
-  if(writeURL)history.replaceState(history.state,'','#fase='+names[selected]);
-}
-const names=['rolar','sentar','engatinhar','levantar','andar'];
-function restorePhase(){
-  const n=location.hash.startsWith('#fase=')?names.indexOf(location.hash.slice(6)):-1;
-  if(n>=0)choose(n,false,false);
-}
-restorePhase();
-if(location.hash.startsWith('#fase=')) el('#descubra').scrollIntoView();
-window.addEventListener('hashchange', restorePhase);
-
-tabs.forEach((tab,i)=>{
-  tab.onclick=()=>choose(i);
-  tab.onkeydown=event=>{
-    const key=event.key;
-    const indices={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:tabs.length-1};
-    if(!Object.hasOwn(indices,key))return;
-    event.preventDefault();choose(indices[key],true);
-  };
+all('[data-read]').forEach(b=>{b.onclick=()=>{
+ opener=b; const name=b.dataset.read;
+ list=lists[name[0]];reader.showModal();read(list.indexOf(name));q('#close').focus({preventScroll:true})
+}});
+q('#back').onclick=()=>read(page-1);
+q('#next').onclick=()=>read(page+1);
+zoomBtn.onclick=()=>zoom(!zoomed);
+pic.onclick=e=>{if(!swiped)zoom(!zoomed,e)};
+q('#close').onclick=()=>reader.close();
+reader.onclose=()=>{zoom(false);if(opener)opener.focus({preventScroll:true})};
+reader.onclick=e=>{if(e.target===reader)reader.close()};
+reader.addEventListener('keydown',e=>{
+ if(!zoomed&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();read(page+(e.key==='ArrowLeft'?-1:1))}
 });
-phases.forEach((panel,i)=>{
-  const scene=el('.scene',panel);
-  let start=null;
-  scene.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true});
-  scene.addEventListener('touchcancel',()=>{start=null},{passive:true});
-  scene.addEventListener('touchend',e=>{
-    if (!start)return;
-    const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
-    start=null;
-    if(Math.abs(dx)>50 && Math.abs(dx)>2*Math.abs(dy)){
-      if(e.cancelable)e.preventDefault();
-      choose(i+(dx<0?1:-1));
-    }
-  },{passive:false});
-  scene.onclick=()=>{
-    examples.forEach((ex,n)=>{ex.hidden=n!==i});
-    el('#explore-label').textContent=tabs[i].textContent.trim()+'  ·  0'+(i+1)+' / 05';
-    el('#explore-title').textContent=examples[i].dataset.title;
-    el('.reference',explore).textContent=['Guia · pág. 203','Guia · págs. 62 e 63','Guia · pág. 94','Guia · pág. 149','Guia · pág. 155'][i];
-    showStep(examples[i],0);
-    openDialog(explore);
-    explore.scrollTop=0;
-  };
-});
-function showStep(ex,index){
-  all('.states button',ex).forEach((btn,n)=>btn.setAttribute('aria-pressed',String(n===index)));
-  all('.results p',ex).forEach((p,n)=>{p.hidden=n!==index});
-  all('.object-view img, .close-frame',ex).forEach((frame,n)=>{frame.hidden=n!==index});
-  ex.style.setProperty('--moment',index);
-}
-examples.forEach(ex=>{
-  all('.states button',ex).forEach((btn,n)=>{btn.onclick=()=>showStep(ex,n)});
-});
-
-const pages=[
- 'Antes da primeira virada','Quando as mãos ficam livres',
- 'A sala vista de outra altura','Quando o móvel vira apoio','Dar o passo, parar e virar','Seis detalhes da sua casa',
- 'Uma conquista, dois registros','Cinco habilidades, cinco novas formas de explorar a casa',
- 'Diário do meu bebê','Lista de decisões de compra','Meu ambiente compartilhado',
- 'Meu mapa de chegada','Bolsa por atividade','Três experiências para explorar posturas',
- 'Sinais das próximas conquistas · Sentar'
-];
-const viewer=el('#viewer'), view=el('.paper-window'), pageImage=el('.page-image'), zoom=el('.enlarge');
-let current=0,first=0,last=0;
-let readerOrder=[];
-function magnify(on, point) {
-  const bounds=view.getBoundingClientRect(), x=point ? point.clientX-bounds.x : bounds.width/2, y=point ? point.clientY-bounds.y : bounds.height/2;
-  const sheet=pageImage.getBoundingClientRect();
-  const relX=(x+bounds.left-sheet.left)/Math.max(sheet.width,1);
-  const relY=(y+bounds.top-sheet.top)/Math.max(sheet.height,1);
-  view.classList.toggle('zoom',on);
-  pageImage.setAttribute('aria-pressed',String(on));
-  zoom.setAttribute('aria-pressed', String(on));
-  zoom.setAttribute('aria-label', on?'Reduzir leitura':'Ampliar leitura');
-  view.scrollTo(relX*pageImage.clientWidth-x,relY*pageImage.clientHeight-y);
-}
-function displayPage(position){
-  if(position < first || position > last) return;
-  current=position;
-  const i=readerOrder[position] ?? position;
-  el('#page-label').textContent=pages[i];
-  pageImage.alt=pages[i]+' — página de amostra';
-  const aspect=[1.547,1.556,1.528,1.667,1.658,1.536,1.555];
-  pageImage.width=1350;
-  pageImage.height=Math.round(1350*(aspect[i]||1.414));
-  pageImage.src='./'+(i<7?'folha-'+[1,2,3,4,5,0,6][i]:'ficha-'+(i-7))+'.webp';
-  viewer.classList.toggle('single',first===last);
-  el('#number').textContent=first===last?(i===14?'Caderno · página 21':'Guia · página 126'):(position-first+1)+' de '+(last-first+1);
-  const focused=document.activeElement;
-  if ((position===first && focused===el('.back',viewer))||(position===last && focused===el('.next',viewer))) {
-    view.focus({preventScroll:true});
+function swipe(target,cb,can=()=>true){
+ let x=null,y=0;
+ target.addEventListener('touchstart',e=>{
+  swiped=false;
+  if(e.touches.length!==1||!can()){x=null;return}
+  x=e.touches[0].clientX;y=e.touches[0].clientY;
+ },{passive:true});
+ target.addEventListener('touchend',e=>{
+  if(x===null||!can())return;
+  const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;x=null;
+  if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)){
+   swiped=true;cb(dx<0?1:-1);setTimeout(()=>swiped=false,350)
   }
-  el('.back',viewer).disabled=position===first;
-  el('.next',viewer).disabled=position===last;
-  magnify(false);
-  view.scrollTo(0,0);
+ },{passive:true});
 }
-all('[data-folio]').forEach(btn=>btn.onclick=()=>{
-  const i=+btn.dataset.folio;
-  [first,last]=i<7?[0,6]:i<9?[7,8]:i>=13?[i,i]:[9,12];
-  
-  // A página da fase escolhida vem primeiro. Todas as demais continuam disponíveis.
-  readerOrder=i===0 ? [0,1,2,3,4].map(n=>(n+selected)%5).concat([5,6]) : [];
-  openDialog(viewer);
-  displayPage(i);
-});
-el('.back',viewer).onclick=()=>displayPage(current-1);
-el('.next',viewer).onclick=()=>displayPage(current+1);
-document.addEventListener('keydown',ev=>{
-  if(!viewer.open || ev.altKey || ev.metaKey || ev.ctrlKey)return;
-  if(view.classList.contains('zoom')) return;
-  if(ev.key==='ArrowLeft' || ev.key==='ArrowRight'){
-    ev.preventDefault();displayPage(current+(ev.key==='ArrowLeft'?-1:1));
-  }
-});
-zoom.onclick=()=>magnify(!view.classList.contains('zoom'));
-pageImage.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();zoom.click()}};
-pageImage.onclick=ev=>magnify(!view.classList.contains('zoom'),ev);
-let startPoint;
-view.addEventListener('touchstart',ev=>{startPoint=ev.touches.length===1?ev.touches[0]:null},{passive:true});
-view.addEventListener('touchcancel',()=>{startPoint=null},{passive:true});
-view.addEventListener('touchend',ev=>{
- if(!startPoint || view.classList.contains('zoom')) return;
- const dx=ev.changedTouches[0].clientX-startPoint.clientX,dy=ev.changedTouches[0].clientY-startPoint.clientY;
- if(Math.abs(dx)>64 && Math.abs(dx)>2*Math.abs(dy))displayPage(current+(dx<0?1:-1));
- startPoint=null;
-},{passive:true});
-// O botão Voltar do celular fecha a amostra e mantém a posição da leitura.
-let anchorY=0,trigger;
-function openDialog(box){
-  anchorY=scrollY;
-  trigger=document.activeElement;
-  history.pushState({preview:box.id},'',location.href);
-  box.showModal();
-}
-window.addEventListener('popstate',()=>{
-  const open=el('dialog[open]');
-  if(open && history.state?.preview!==open.id)open.close();
-  if(!history.state?.preview && trigger){
-    const returnFocus=trigger, y=anchorY;
-    trigger=null;
-    requestAnimationFrame(()=>{
-      if (el('dialog[open]'))return;
-      if (Math.abs(scrollY-y)>1) window.scrollTo(0,y);
-      if(returnFocus instanceof HTMLElement && returnFocus.isConnected)returnFocus.focus({preventScroll:true});
-    });
-  }
-  const id=history.state?.preview;
-  if(id && !open && document.getElementById(id)?.showModal){
-    anchorY=scrollY;trigger=document.activeElement;
-    document.getElementById(id).showModal();
-  }
-});
-all('dialog').forEach(dialog=>{
-  dialog.addEventListener('close',()=>{
-    if(!dialog.open && history.state?.preview===dialog.id)history.back();
-  });
+swipe(paper,dir=>read(page+dir),()=>!zoomed);
 
-  all('.close',dialog).forEach(btn=>btn.onclick=()=>dialog.close());
-  dialog.onclick=ev=>{
-    const box=dialog.getBoundingClientRect();
-    if (ev.target===dialog && (ev.clientX<box.left||ev.clientX>box.right||ev.clientY<box.top||ev.clientY>box.bottom)) dialog.close();
-  };
+;(function benefits(){
+const root=q('#olhar');
+const buttons=all('.focus6',root),frames=all('.frame',root),sheet=q('.page-link',root);
+let selected=0;
+function select(i,focus=false) {
+ selected=(i+buttons.length)%buttons.length;
+ buttons.forEach((b,k)=>b.setAttribute('aria-pressed',selected===k));
+ frames.forEach((f,k)=>{
+ f.classList.toggle('chosen',k===selected);
+ f.setAttribute('aria-hidden',k!==selected)
+ });
+ const n=frames[selected].dataset.sheet;
+ sheet.dataset.read='m'+n;
+ q('.page-no',sheet).textContent=n;
+ sheet.setAttribute('aria-label','Ler a página '+n+' do manual. '+titles['m'+n]);
+ if(focus)buttons[selected].focus({preventScroll:true})
+}
+buttons.forEach((b,i)=>{
+ b.onclick=()=>select(i);
+ b.addEventListener('keydown',e=>{
+ const j={ArrowLeft:i-1,ArrowUp:i-1,ArrowDown:i+1,ArrowRight:i+1,Home:0,End:2}[e.key];
+ if(j!==undefined){e.preventDefault();select(j,true)}
+ });
 });
-el('#comprar').onclick=()=>{
- if(checkoutUrl.startsWith('https://')) window.location.assign(checkoutUrl);
- else openDialog(el('#order'));
-};
+swipe(q('.photos',root),dir=>select(selected+dir));
+select(0);
+})();
+const campaigns={"vinculo":{"phase":1,"hook":"Ele riu da sua careta. Você repetiu e ele virou o rosto. O que mudou?","sample":"m26","journal":["A hora da brincadeira","Ele virava o rosto e eu fazia outra careta para tentar arrancar um sorriso.","Parei um pouquinho. Ele me procurou com os olhos e sorriu quando fui mais devagar."]},"conhecimento":{"phase":4,"hook":"Ele ouviu seu “não”, olhou para você e fez de novo. Será que entendeu?","sample":"m54","journal":["O limite da gaveta","Eu repetia “não” e ele esticava a mão outra vez.","Mantive a gaveta fechada e ofereci colo. Ele se acalmou e apontou para a bola."]},"progresso":{"phase":1,"hook":"A primeira virada começa antes do dia que fica na foto. Você sabe o que observar?","sample":"m19","journal":["A primeira virada","Quando eu falava, ele me procurava com os olhos.","Chamei do mesmo lugar. Ele virou a cabeça, levantou o ombro e ficou de ladinho."]}};
+const chapters=all('.chapter');
+const params=new URLSearchParams(location.search);
+const angle=params.get('angulo');
+const campaign=Object.prototype.hasOwnProperty.call(campaigns,angle)?campaigns[angle]:null;
+function chooseSample(name){
+ if (!lists.m.includes(name))return;
+ all('.product:first-child [data-read]').forEach(b=>b.dataset.read=name);
+ q('.product:first-child .sheet').src=sourceOf(name);
+}
+if(campaign){
+ q('.hero-action .hook').textContent=campaign.hook;
+ const notes=all('.moment span');
+ notes[0].textContent='“'+campaign.journal[1]+'”';
+ notes[1].textContent='“'+campaign.journal[2]+'”';
+ q('.paper-mark span').textContent=campaign.journal[0]+' · Exemplo';
+}
+function openWithPhase(){
+ const key=location.hash.slice(1)||params.get('fase');
+ const idx=chapters.findIndex(c=>c.dataset.stage===key);
+ if(idx<0 && !campaign)return;
+ const chapter=chapters[idx<0?campaign.phase:idx];
+ chapters.forEach(c=>c.classList.toggle('focused',c===chapter));
+ chooseSample(idx<0?campaign.sample:chapter.dataset.read);
+}
+openWithPhase();
+window.addEventListener('hashchange',()=>{if(chapters.some(c=>c.dataset.stage===location.hash.slice(1)))openWithPhase()});
+function offerPosition(){
+ const offer=q('#oferta'),area=q('.offer-text');
+ const over=area.getBoundingClientRect().bottom-offer.getBoundingClientRect().top-Math.min(innerHeight,document.documentElement.clientHeight)+14;
+ offer.style.scrollMarginTop=-Math.min(area.getBoundingClientRect().top-offer.getBoundingClientRect().top-8,Math.max(0,over))+'px'
+}
+all('a[href="#oferta"]').forEach(a=>a.addEventListener('click',offerPosition));
+window.addEventListener('resize',offerPosition);document.fonts.ready.then(offerPosition);
